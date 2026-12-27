@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mansur AI Assistant</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      height: 100vh;
+      background: #09090b;
+      color: #f4f4f5;
+      overflow: hidden;
+    }
+
+    /* Layout Split Screen */
+    .app-layout {
+      display: flex;
+      height: 100vh;
+      width: 100%;
+    }
+
+    /* Panel Kiri: Orb & Voice Controls */
+    .voice-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      border-right: 1px solid #27272a;
+      background: #09090b;
+    }
+
+    /* Animasi Orb Utama */
+    .orb-wrapper {
+      position: relative; width: 160px; height: 160px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 32px; cursor: pointer;
+    }
+    .orb {
+      width: 110px; height: 110px; border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #3f3f46, #18181b);
+      box-shadow: 0 0 30px rgba(255, 255, 255, 0.08);
+      transition: all 0.4s ease;
+      position: relative; z-index: 2;
+    }
+    .ring {
+      position: absolute; width: 110px; height: 110px; border-radius: 50%;
+      border: 2px solid transparent; opacity: 0; z-index: 1;
+    }
+
+    /* State: Listening */
+    .listening .orb {
+      background: radial-gradient(circle at 30% 30%, #60a5fa, #1d4ed8);
+      box-shadow: 0 0 45px rgba(59, 130, 246, 0.6);
+      animation: breathe 2.4s infinite ease-in-out;
+    }
+    .listening .ring {
+      border-color: rgba(59, 130, 246, 0.5);
+      animation: ripple 2.4s infinite ease-out;
+    }
+
+    /* State: Thinking */
+    .thinking .orb {
+      background: radial-gradient(circle at 30% 30%, #a78bfa, #6d28d9);
+      box-shadow: 0 0 50px rgba(139, 92, 246, 0.7);
+      animation: pulse-fast 0.8s infinite alternate ease-in-out;
+    }
+
+    /* State: Speaking */
+    .speaking .orb {
+      background: radial-gradient(circle at 30% 30%, #34d399, #047857);
+      box-shadow: 0 0 55px rgba(16, 185, 129, 0.75);
+      animation: speak-wave 0.45s infinite alternate ease-in-out;
+    }
+    .speaking .ring {
+      border-color: rgba(16, 185, 129, 0.6);
+      animation: ripple 1.2s infinite ease-out;
+    }
+
+    @keyframes breathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    @keyframes pulse-fast {
+      from { transform: scale(0.95); }
+      to { transform: scale(1.12); }
+    }
+    @keyframes speak-wave {
+      from { transform: scale(1); }
+      to { transform: scale(1.16); }
+    }
+    @keyframes ripple {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+
+    #status {
+      font-size: 14px; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; color: #a1a1aa; margin-bottom: 12px;
+    }
+    #transcript {
+      min-height: 54px; max-width: 440px; font-size: 16px;
+      line-height: 1.5; color: #f4f4f5; margin-bottom: 20px;
+    }
+    .hint {
+      font-size: 12px; color: #71717a; margin-bottom: 24px;
+    }
+    .hint strong { color: #d4d4d8; }
+
+    .controls { display: flex; gap: 14px; align-items: center; }
+    button.icon-btn {
+      width: 52px; height: 52px; border-radius: 50%; border: 1px solid #27272a;
+      background: #18181b; color: #f4f4f5;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.2s ease; padding: 0;
+    }
+    button.icon-btn:hover { background: #27272a; transform: scale(1.05); }
+    button.icon-btn:active { transform: scale(0.96); }
+    button.icon-btn svg { width: 22px; height: 22px; }
+    button.icon-btn.primary { background: #f4f4f5; color: #09090b; border: none; }
+    button.icon-btn.primary:hover { background: #d4d4d8; }
+    button.icon-btn.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+    button.icon-btn.danger:hover { background: #991b1b; }
+
+    /* Panel Kanan: Chat Log & Input */
+    .chat-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #111113;
+      height: 100vh;
+    }
+
+    .chat-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid #27272a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .chat-header h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: #f4f4f5;
+    }
+    .chat-header span {
+      font-size: 12px;
+      color: #71717a;
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: #71717a;
+      font-size: 14px;
+      max-width: 280px;
+      line-height: 1.5;
+    }
+
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.5;
+      word-wrap: break-word;
+      text-align: left;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #2563eb;
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.model {
+      align-self: flex-start;
+      background: #18181b;
+      color: #f4f4f5;
+      border: 1px solid #27272a;
+      border-bottom-left-radius: 4px;
+    }
+    .msg-meta {
+      font-size: 10px;
+      opacity: 0.7;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Form Input Chat */
+    .chat-input-form {
+      padding: 14px 20px;
+      border-top: 1px solid #27272a;
+      display: flex;
+      gap: 10px;
+      background: #09090b;
+    }
+    .chat-input-form input {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 999px;
+      border: 1px solid #27272a;
+      background: #18181b;
+      color: #f4f4f5;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .chat-input-form input:focus {
+      border-color: #3f3f46;
+    }
+    .chat-input-form input::placeholder {
+      color: #71717a;
+    }
+    .send-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: #f4f4f5;
+      color: #09090b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .send-btn:hover { background: #d4d4d8; transform: scale(1.05); }
+    .send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .send-btn svg { width: 18px; height: 18px; }
+
+    /* Responsif untuk layar kecil / HP */
+    @media (max-width: 768px) {
+      .app-layout {
+        flex-direction: column;
+      }
+      .voice-panel {
+        flex: none;
+        border-right: none;
+        border-bottom: 1px solid #27272a;
+        padding: 20px 16px;
+      }
+      .orb-wrapper {
+        width: 110px;
+        height: 110px;
+        margin-bottom: 16px;
+      }
+      .orb, .ring {
+        width: 80px;
+        height: 80px;
+      }
+      .chat-panel {
+        height: auto;
+        flex: 1;
+        min-height: 0;
+      }
+    }
+        /* Snapshot Card Google Calendar */
+    .cal-snapshot {
+      align-self: flex-start;
+      width: 100%;
+      max-width: 340px;
+      background: #141417;
+      border: 1px solid #27272a;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cal-snapshot-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #a1a1aa;
+    }
+    .cal-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px;
+      background: #18181b;
+      border-radius: 8px;
+      text-align: left;
+    }
+    .cal-date-badge {
+      min-width: 40px;
+      text-align: center;
+      background: #27272a;
+      border-radius: 6px;
+      padding: 4px 0;
+    }
+    .cal-date-badge .m {
+      display: block;
+      font-size: 9px;
+      font-weight: 700;
+      color: #60a5fa;
+      line-height: 1;
+    }
+    .cal-date-badge .d {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      color: #f4f4f5;
+      line-height: 1.2;
+    }
+    .cal-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .cal-info .title {
+      font-size: 13px;
+      font-weight: 500;
+      color: #f4f4f5;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cal-info .time {
+      font-size: 11px;
+      color: #a1a1aa;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Setengah Layar Kiri: Voice Orb & Controls -->
+    <section class="voice-panel">
+      <div class="orb-wrapper" id="orb-container" title="Klik untuk mulai/berhenti">
+        <div class="ring"></div>
+        <div class="orb"></div>
+      </div>
+
+      <div id="status">Nonaktif</div>
+      <div id="transcript">Klik ikon mic atau ketik di panel chat</div>
+      <div class="hint">Wake word: <strong>"halo mansur"</strong> atau <strong>"mansur"</strong></div>
+
+      <div class="controls">
+        <button id="toggle-btn" class="icon-btn primary" title="Aktifkan Mic" aria-label="Aktifkan Mic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </button>
+
+        <button id="reset-btn" class="icon-btn" title="Reset Obrolan" aria-label="Reset Obrolan">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Setengah Layar Kanan: Chat Log & Text Input -->
+    <section class="chat-panel">
+      <div class="chat-header">
+        <h2>Chat Log</h2>
+        <span>Voice &amp; Text Sync</span>
+      </div>
+
+      <div class="chat-messages" id="chat-messages">
+        <div class="empty-state" id="empty-state">
+          Belum ada obrolan. Ucapkan <strong>"Halo Mansur"</strong> atau ketik pesan di bawah untuk mulai ngobrol.
+        </div>
+      </div>
+
+      <form class="chat-input-form" id="chat-form">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Ketik pesan ke Mansur..."
+          autocomplete="off"
+        />
+        <button type="submit" class="send-btn" id="send-btn" title="Kirim" aria-label="Kirim">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    const WAKE_WORD = "halo mansur";
+
+    const orbContainer = document.getElementById("orb-container");
+    const statusEl = document.getElementById("status");
+    const transcriptEl = document.getElementById("transcript");
+    const toggleBtn = document.getElementById("toggle-btn");
+    const resetBtn = document.getElementById("reset-btn");
+
+    const chatMessages = document.getElementById("chat-messages");
+    const chatForm = document.getElementById("chat-form");
+    const chatInput = document.getElementById("chat-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    const MIC_ON_ICON = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" x2="12" y1="19" y2="22"/>
+      </svg>`;
+
+    const MIC_OFF_ICON = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="2" x2="22" y1="2" y2="22"/>
+        <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/>
+        <path d="M5 10v2a7 7 0 0 0 12 5"/>
+        <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/>
+        <path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>
+        <line x1="12" x2="12" y1="19" y2="22"/>
+      </svg>`;
+
+    function setMicButtonUI(active) {
+      toggleBtn.innerHTML = active ? MIC_OFF_ICON : MIC_ON_ICON;
+      toggleBtn.className = active ? "icon-btn danger" : "icon-btn primary";
+      toggleBtn.title = active ? "Matikan Mic" : "Aktifkan Mic";
+      toggleBtn.setAttribute("aria-label", toggleBtn.title);
+    }
+
+    let isRunning = false;
+    let isSpeaking = false;
+    let isThinking = false;
+    let history = [];
+
+    function setState(state, statusText) {
+      orbContainer.className = "orb-wrapper " + (state || "");
+      statusEl.textContent = statusText;
+    }
+
+    function cleanForSpeech(text) {
+      return text.replace(/[*#_`~>]/g, "").trim();
+    }
+
+    function appendMessage(role, text, source = "chat") {
+      const emptyState = document.getElementById("empty-state");
+      if (emptyState) emptyState.remove();
+
+      const msgDiv = document.createElement("div");
+      msgDiv.className = `msg ${role}`;
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "msg-meta";
+      if (role === "user") {
+        metaDiv.textContent = source === "voice" ? "Kamu • Voice" : "Kamu";
+      } else {
+        metaDiv.textContent = "Mansur";
+      }
+
+      const textDiv = document.createElement("div");
+      textDiv.textContent = text;
+
+      msgDiv.appendChild(metaDiv);
+      msgDiv.appendChild(textDiv);
+      chatMessages.appendChild(msgDiv);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+        function appendCalendarSnapshot(events) {
+      if (!events || events.length === 0) return;
+
+      const card = document.createElement("div");
+      card.className = "cal-snapshot";
+
+      const title = document.createElement("div");
+      title.className = "cal-snapshot-title";
+      title.textContent = "Google Calendar Snapshot";
+      card.appendChild(title);
+
+      events.forEach(ev => {
+        const item = document.createElement("div");
+        item.className = "cal-item";
+
+        const badge = document.createElement("div");
+        badge.className = "cal-date-badge";
+        badge.innerHTML = `<span class="m">${ev.month}</span><span class="d">${ev.day}</span>`;
+
+        const info = document.createElement("div");
+        info.className = "cal-info";
+        const t = document.createElement("div");
+        t.className = "title";
+        t.textContent = ev.title;
+        const tm = document.createElement("div");
+        tm.className = "time";
+        tm.textContent = `${ev.date} • ${ev.time}`;
+
+        info.appendChild(t);
+        info.appendChild(tm);
+        item.appendChild(badge);
+        item.appendChild(info);
+        card.appendChild(item);
+      });
+
+      chatMessages.appendChild(card);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      statusEl.textContent = "Browser Tidak Didukung";
+      transcriptEl.textContent = "Fitur suara butuh Chrome/Edge, tapi kamu tetap bisa chat di kanan.";
+      toggleBtn.disabled = true;
+    }
+
+    let recognition = SpeechRecognition ? new SpeechRecognition() : null;
+
+    if (recognition) {
+      recognition.lang = "id-ID";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        if (!isSpeaking && !isThinking) {
+          setState("listening", "Standby (Mendengarkan)");
+        }
+      };
+
+      recognition.onresult = async (event) => {
+        if (isSpeaking || isThinking) return;
+
+        const lastIndex = event.results.length - 1;
+        const spokenText = event.results[lastIndex][0].transcript.trim();
+        const lowerText = spokenText.toLowerCase();
+
+        console.log("Terdengar:", spokenText);
+        transcriptEl.textContent = `Terdengar: "${spokenText}"`;
+
+        const wakeWords = [
+          "halo mansyur",
+          "halo mansur",
+          "hallo mansyur",
+          "mansyur",
+          "mansur",
+          "halo jarvis",
+          "jarvis",
+          "sur",
+          "cukimay",
+          "titit",
+        ];
+
+        const matched = wakeWords.find(w => lowerText.includes(w));
+
+        if (matched) {
+          const command = lowerText.replaceAll(matched, "").trim();
+
+          if (!command) {
+            const reply = "Kenapa baginda Arya Gilang?, ada yang bisa dibantu?";
+            transcriptEl.textContent = reply;
+            appendMessage("user", spokenText, "voice");
+            appendMessage("model", reply, "voice");
+            speak(reply);
+            return;
+          }
+
+          await askGemini(command, "voice");
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.error("Speech error:", event.error);
+        if (event.error === "not-allowed") {
+          isRunning = false;
+          setState("", "Izin Mic Ditolak");
+          setMicButtonUI(false);
+        } else if (event.error === "no-speech") {
+          // Normal, mic belum menangkap suara
+        } else {
+          transcriptEl.textContent = `Error mic: ${event.error}`;
+        }
+      };
+
+      recognition.onend = () => {
+        if (isRunning && !isSpeaking && !isThinking) {
+          try {
+            recognition.start();
+          } catch (e) {}
+        }
+      };
+    }
+
+    async function askGemini(message, source = "voice") {
+      isThinking = true;
+      sendBtn.disabled = true;
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+
+      setState("thinking", "Berpikir...");
+      transcriptEl.textContent = `Kamu: "${message}"`;
+      appendMessage("user", message, source);
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, history })
+        });
+        const data = await res.json();
+
+        if (data.reply) {
+          history.push({ role: "user", text: message });
+          history.push({ role: "model", text: data.reply });
+          transcriptEl.textContent = data.reply;
+          appendMessage("model", data.reply, source);
+          if (data.events && data.events.length > 0) {
+            appendCalendarSnapshot(data.events);
+          }
+
+          if (source === "voice") {
+            speak(data.reply);
+          } else {
+            isThinking = false;
+            resumeListening();
+          }
+        } else {
+          console.error("Backend error:", data.error);
+          const errMsg = "Error: " + (data.error || "Terjadi gangguan server.");
+          transcriptEl.textContent = errMsg;
+          appendMessage("model", errMsg, source);
+          if (source === "voice") {
+            speak("Maaf, terjadi gangguan saat menghubungi server.");
+          } else {
+            isThinking = false;
+            resumeListening();
+          }
+        }
+      } catch (err) {
+        const failMsg = "Koneksi gagal. Coba lagi ya.";
+        transcriptEl.textContent = failMsg;
+        appendMessage("model", failMsg, source);
+        isThinking = false;
+        resumeListening();
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    function speak(text) {
+      isThinking = false;
+      isSpeaking = true;
+      window.speechSynthesis.cancel();
+
+      const cleaned = cleanForSpeech(text);
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      utterance.lang = "id-ID";
+      utterance.pitch = 1.25;
+      utterance.rate = 1.05;
+
+      const fallbackTimer = setTimeout(() => {
+        if (isSpeaking) {
+          isSpeaking = false;
+          resumeListening();
+        }
+      }, 15000);
+
+      utterance.onstart = () => {
+        setState("speaking", "Berbicara...");
+      };
+
+      utterance.onend = () => {
+        clearTimeout(fallbackTimer);
+        isSpeaking = false;
+        resumeListening();
+      };
+
+      utterance.onerror = () => {
+        clearTimeout(fallbackTimer);
+        isSpeaking = false;
+        resumeListening();
+      };
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function resumeListening() {
+      if (isRunning && recognition) {
+        setState("listening", "Standby (Mendengarkan)");
+        setTimeout(() => {
+          if (isRunning && !isSpeaking && !isThinking) {
+            try { recognition.start(); } catch (e) {}
+          }
+        }, 600);
+      } else {
+        setState("", "Nonaktif");
+      }
+    }
+
+    function toggleMic() {
+      if (!recognition) return;
+      if (!isRunning) {
+        isRunning = true;
+        setMicButtonUI(true);
+        transcriptEl.textContent = `Mendengarkan... ucapkan "${WAKE_WORD}" diikuti pertanyaanmu.`;
+        try { recognition.start(); } catch (e) {}
+      } else {
+        isRunning = false;
+        isSpeaking = false;
+        isThinking = false;
+        window.speechSynthesis.cancel();
+        try { recognition.stop(); } catch (e) {}
+        setMicButtonUI(false);
+        setState("", "Nonaktif");
+      }
+    }
+
+    toggleBtn.addEventListener("click", toggleMic);
+    orbContainer.addEventListener("click", toggleMic);
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text || isThinking) return;
+      chatInput.value = "";
+      await askGemini(text, "chat");
+    });
+
+    resetBtn.addEventListener("click", () => {
+      history = [];
+      chatMessages.innerHTML = `
+        <div class="empty-state" id="empty-state">
+          Belum ada obrolan. Ucapkan <strong>"Halo Mansur"</strong> atau ketik pesan di bawah untuk mulai ngobrol.
+        </div>`;
+      transcriptEl.textContent = "Riwayat obrolan sudah direset.";
+    });
+  </script>
+</body>
+</html>
